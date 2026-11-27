@@ -172,6 +172,15 @@ missing file; copy yours in once, and restart the *sp* container(s):
 * MDQ signing certificate, referenced in the configuration variable
   :code:`MDQ_SIGNER_CERT`.
 
+shibd runs as the user :code:`_shibd`. At each start the container copies the SP key and
+:code:`sealer.keys` to files that only :code:`_shibd` can read, and shibd reads the copies. So the
+owner and mode of the files under :code:`KEYDIR` do not matter, and they can be mounted from the
+host, read-only. A replaced file is picked up by a restart of the container.
+
+The container does not write :code:`/etc/passwd` or :code:`/etc/group`, so they can be mounted
+from the host, read-only. They must then define the user and group :code:`_shibd` and the user
+:code:`www-data`.
+
 Running several instances
 -------------------------
 
@@ -805,10 +814,9 @@ PROXY_NETWORK
 KEYDIR_REQUIRE
     Set to ``1`` to make the *sp* container exit at start when the Shibboleth SP key, certificate or the session
     recovery key (``sealer.keys``) is missing under ``KEYDIR``, instead of generating them. For deployments with
-    *sp* instances on several hosts, where these files are distributed beforehand and must be identical. shibd
-    runs as the user ``_shibd``, so a distributed key file must be readable by it: owned by ``_shibd`` with mode
-    600, or group ``_shibd`` with mode 640. A generated key file already is. Default: empty, missing files are
-    generated.
+    *sp* instances on several hosts, where these files are distributed beforehand and must be identical. A
+    distributed key file needs no particular owner or mode: at each start the container copies it to a file
+    that ``_shibd``, the user shibd runs as, can read. Default: empty, missing files are generated.
 
 DISCO_URL
     URL of SAML discovery service to provide to Shibboleth SP.
