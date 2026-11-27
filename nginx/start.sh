@@ -136,6 +136,15 @@ if [ ! -f "$KEYDIR/private/sealer.keys" ]; then
    shib-seckeygen -o "$KEYDIR/private" 2>/dev/null
 fi
 
+# shibd reads the SP key and the DataSealer key as _shibd (supervisord.conf).
+# The files may be distributed by hand or mounted from the host, read-only,
+# with an owner id that means something else in here. So shibd gets its own
+# copies, made by root at every start.
+SP_KEY=/run/shibboleth/sp-key.pem
+SEALER_KEYS=/run/shibboleth/sealer.keys
+install -m 600 -o _shibd -g _shibd "$KEYDIR/private/shibsp-${SP_HOSTNAME}.key" "$SP_KEY"
+install -m 600 -o _shibd -g _shibd "$KEYDIR/private/sealer.keys" "$SEALER_KEYS"
+
 if [ ! -f "$KEYDIR/private/${CERTNAME}.key" -o ! -f "$KEYDIR/certs/${CERTNAME}.crt" ]; then
    make-ssl-cert generate-default-snakeoil --force-overwrite
    cp /etc/ssl/private/ssl-cert-snakeoil.key "$KEYDIR/private/${CERTNAME}.key"
@@ -165,7 +174,7 @@ cat>/etc/shibboleth/shibboleth2.xml<<EOF
     ReplayCache and ArtifactMap keep their in-memory defaults.
     -->
     <StorageService type="Memory" id="mem" cleanupInterval="900"/>
-    <DataSealer type="Versioned" path="${KEYDIR}/private/sealer.keys"/>
+    <DataSealer type="Versioned" path="${SEALER_KEYS}"/>
     <SessionCache type="StorageService" StorageService="mem" cacheAssertions="false"
                   cacheAllowance="900" inprocTimeout="900" cleanupInterval="900"
                   persistedAttributes="eduPersonPrincipalName-20 eduPersonPrincipalName-11
@@ -270,9 +279,9 @@ cat>/etc/shibboleth/shibboleth2.xml<<EOF
         <AttributeFilter type="XML" validate="true" path="attribute-policy.xml"/>
         <!-- Simple file-based resolvers for separate signing/encryption keys. -->
         <CredentialResolver type="File" use="signing"
-            key="${KEYDIR}/private/shibsp-${SP_HOSTNAME}.key" certificate="${KEYDIR}/certs/shibsp-${SP_HOSTNAME}.crt"/>
+            key="${SP_KEY}" certificate="${KEYDIR}/certs/shibsp-${SP_HOSTNAME}.crt"/>
         <CredentialResolver type="File" use="encryption"
-            key="${KEYDIR}/private/shibsp-${SP_HOSTNAME}.key" certificate="${KEYDIR}/certs/shibsp-${SP_HOSTNAME}.crt"/>
+            key="${SP_KEY}" certificate="${KEYDIR}/certs/shibsp-${SP_HOSTNAME}.crt"/>
         
     </ApplicationDefaults>
     
@@ -518,5 +527,10 @@ cat /etc/nginx/nginx.conf
 # listener socket here. The package's tmpfiles rule would own the
 # directory to _shibd; nothing applies it in the container.
 chown _shibd:_shibd /run/shibboleth
+# Its logs and caches: the image owns these directories to the id _shibd had
+# at build time. With /etc/passwd mounted from the host the name has another
+# id, so own them by name. Nothing here writes /etc/passwd or /etc/group,
+# which may be mounted read-only.
+chown -R _shibd:_shibd /var/log/shibboleth /var/cache/shibboleth
 
 exec /usr/bin/supervisord
