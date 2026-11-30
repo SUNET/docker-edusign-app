@@ -205,6 +205,20 @@ RUN apt-get update && apt-get install -y \
     vim \
     && rm -rf /var/lib/apt/lists/*
 
+# Mitigation for the Shibboleth SP advisory of 2026-11-30
+# (https://shibboleth.net/community/advisories/secadv_20261130.txt): forged
+# sessions through the SAML 2 ECP endpoint, fixed in OpenSAML 3.3.2, which
+# Debian bookworm does not have yet. Remove the ECP (PAOS) endpoint and the
+# SOAP endpoints from the protocols that <SSO> and <Logout> take their
+# endpoints from. The build fails if a PAOS or SOAP binding is left.
+RUN sed -i -E \
+        -e '/bindings:PAOS" path="\/SAML2\/ECP"/d' \
+        -e '/bindings:SOAP" path="\/(SLO|NIM)\/SOAP"/d' \
+        -e '/<Service id="ArtifactResolution">/,/<\/Service>/d' \
+        /etc/shibboleth/protocols.xml \
+    && ! grep -E 'bindings:(PAOS|SOAP)"' /etc/shibboleth/protocols.xml \
+    && xmllint --noout /etc/shibboleth/protocols.xml
+
 # Set the locale
 #
 RUN sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen && \
