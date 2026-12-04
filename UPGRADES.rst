@@ -176,3 +176,40 @@ changes to /etc/group" for a writable one. Other deployments are not affected.
 3. With `/etc/ssl` mounted read-only, the SP key and certificate and the HTTPS
    key and certificate must exist there. A missing one is generated at start,
    which fails on a read-only mount.
+
+
+Upgrade from 1.5.2r26 to 1.5.2r27
+---------------------------------
+
+This upgrade protects the `edusign-sp` container against the Shibboleth SP
+security advisory of 2026-11-30
+(https://shibboleth.net/community/advisories/secadv_20261130.txt). The advisory
+is critical: through the SAML 2 ECP endpoint, which is enabled by default, an
+unauthenticated attacker can forge a session with any content. Every earlier
+`edusign-sp` image is affected. No configuration change is needed.
+
+1. The image no longer has the ECP endpoint (`/Shibboleth.sso/SAML2/ECP`), nor
+   the SOAP endpoints `/Shibboleth.sso/SLO/SOAP`, `/Shibboleth.sso/NIM/SOAP`
+   and `/Shibboleth.sso/Artifact/SOAP`. They are removed from
+   `/etc/shibboleth/protocols.xml` when the image is built. This is the
+   mitigation that the advisory describes. eduSign does not use these
+   endpoints, and login is not affected.
+
+2. The fixed library, OpenSAML 3.3.2, is not in the image: Debian bookworm,
+   which the image is built on, has no fixed package. The log of shibd still
+   reports `OpenSAML-C 3.2.1`. The protection is the absence of the endpoints.
+   Do not add an ECP or SOAP endpoint to the Shibboleth configuration of this
+   image.
+
+3. To check a running container, request
+   `https://<SP_HOSTNAME>/Shibboleth.sso/SAML2/ECP`. The answer must be an
+   error page that says "Shibboleth handler invoked at an unconfigured
+   location".
+
+4. A container that was mitigated by hand, by editing `protocols.xml` inside
+   it, loses that edit when it is recreated. Recreate it from this image.
+
+5. The SP metadata registered with a federation may still list the removed
+   endpoints. A request to them gets the error of point 3. Refresh the
+   registration from `/Shibboleth.sso/Metadata` when convenient.
+
