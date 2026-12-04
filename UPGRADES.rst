@@ -96,6 +96,60 @@ A single-instance deployment is affected by the first two points only.
    mounted from the host, read-only. They must define the user and group
    `_shibd` and the user `www-data`.
 
+9. The `edusign-sp` image has the fix for the Shibboleth SP security advisory
+   of 2026-11-30
+   (https://shibboleth.net/community/advisories/secadv_20261130.txt). The
+   advisory is critical: through the SAML 2 ECP endpoint, which is enabled by
+   default, an unauthenticated attacker can forge a session with any content.
+   The image is built on Debian trixie, which fixes it in the package
+   `libsaml13`, version 3.3.1-2+deb13u1. The build fails if the installed
+   package is older.
+
+   The endpoints are left as they are; no configuration change is needed.
+   Debian patched OpenSAML 3.3.1, so the log of shibd reports
+   `OpenSAML-C 3.3.1`, not the 3.3.2 that the advisory names. To check a
+   running container, run `dpkg-query -W libsaml13` in it.
+
+   An `edusign-sp` image of 1.6.2 built before the package was published is
+   vulnerable. Rebuild it without cache, or pull the new image. The 1.5.2 line
+   is protected in another way, see the upgrade to 1.5.2r27.
+
+
+Upgrade from 1.5.2r26 to 1.5.2r27
+---------------------------------
+
+This upgrade protects the `edusign-sp` container against the Shibboleth SP
+security advisory of 2026-11-30
+(https://shibboleth.net/community/advisories/secadv_20261130.txt). The advisory
+is critical: through the SAML 2 ECP endpoint, which is enabled by default, an
+unauthenticated attacker can forge a session with any content. Every earlier
+`edusign-sp` image is affected. No configuration change is needed.
+
+1. The image no longer has the ECP endpoint (`/Shibboleth.sso/SAML2/ECP`), nor
+   the SOAP endpoints `/Shibboleth.sso/SLO/SOAP`, `/Shibboleth.sso/NIM/SOAP`
+   and `/Shibboleth.sso/Artifact/SOAP`. They are removed from
+   `/etc/shibboleth/protocols.xml` when the image is built. This is the
+   mitigation that the advisory describes. eduSign does not use these
+   endpoints, and login is not affected.
+
+2. The fixed library, OpenSAML 3.3.2, is not in the image: Debian bookworm,
+   which the image is built on, has no fixed package. The log of shibd still
+   reports `OpenSAML-C 3.2.1`. The protection is the absence of the endpoints.
+   Do not add an ECP or SOAP endpoint to the Shibboleth configuration of this
+   image.
+
+3. To check a running container, request
+   `https://<SP_HOSTNAME>/Shibboleth.sso/SAML2/ECP`. The answer must be an
+   error page that says "Shibboleth handler invoked at an unconfigured
+   location".
+
+4. A container that was mitigated by hand, by editing `protocols.xml` inside
+   it, loses that edit when it is recreated. Recreate it from this image.
+
+5. The SP metadata registered with a federation may still list the removed
+   endpoints. A request to them gets the error of point 3. Refresh the
+   registration from `/Shibboleth.sso/Metadata` when convenient.
+
 
 Upgrade from 1.5.2r25 to 1.5.2r26
 ---------------------------------
