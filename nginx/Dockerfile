@@ -210,6 +210,15 @@ RUN apt-get update && apt-get install -y \
     vim \
     && rm -rf /var/lib/apt/lists/*
 
+# Shibboleth SP advisory of 2026-11-30
+# (https://shibboleth.net/community/advisories/secadv_20261130.txt): forged
+# sessions through the SAML 2 ECP endpoint. Debian trixie fixes it in opensaml
+# 3.3.1-2+deb13u1. Fail the build if the installed library is older, as it
+# would be from a cached layer or a stale mirror.
+RUN v="$(dpkg-query -W -f '${Version}' libsaml13)" \
+    && echo "libsaml13 $v, at least 3.3.1-2+deb13u1 is required" \
+    && dpkg --compare-versions "$v" ge 3.3.1-2+deb13u1
+
 # Set the locale
 #
 RUN sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen && \
